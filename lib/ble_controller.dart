@@ -125,11 +125,14 @@ class BleController extends ChangeNotifier {
 
   bool get _hasLink => _char != null || _serial != null;
 
-  RobotCommand? _active;
-  RobotCommand? get activeCommand => _active;
+  /// Aktive Richtung je Gelenk – mehrere Gelenke gleichzeitig sind möglich.
+  final Map<Joint, RobotCommand> _active = {};
+  List<RobotCommand> get activeCommands =>
+      [for (final j in Joint.values) if (_active[j] case final c?) c];
+  RobotCommand? activeFor(Joint j) => _active[j];
 
-  RobotCommand? _lastSent;
-  RobotCommand? get lastSent => _lastSent;
+  List<RobotCommand> _lastSent = const [];
+  List<RobotCommand> get lastSent => _lastSent;
   int _sentCount = 0;
   int get sentCount => _sentCount;
 
@@ -146,7 +149,8 @@ class BleController extends ChangeNotifier {
   Timer? _scanTimeout;
   Timer? _repeat;
   bool _writing = false;
-  RobotCommand? _queued;
+  final List<RobotCommand> _queuedStops = [];
+  List<RobotCommand>? _queuedMove;
 
   // ---------------------------------------------------------------- Scan
 
@@ -369,9 +373,9 @@ class BleController extends ChangeNotifier {
 
   Future<void> disconnect() async {
     final d = _device;
-    _active = null;
+    _active.clear();
     if (isConnected) {
-      await _send(RobotCommand.stop);
+      await _send(_allStops);
     }
     final serial = _serial;
     _teardown();
@@ -404,35 +408,48 @@ class BleController extends ChangeNotifier {
     _serialState = null;
     _serial = null;
     _writing = false;
-    _queued = null;
-    _active = null;
+    _queuedStops.clear();
+    _queuedMove = null;
+    _active.clear();
   }
 
   // ------------------------------------------------------------- Senden
 
-  /// Richtung aktivieren – wird danach kontinuierlich gesendet.
+  static final _allStops = [for (final j in Joint.values) j.stop];
+
+  /// Richtung aktivieren – wird danach kontinuierlich gesendet, bis das
+  /// Gelenk losgelassen oder gestoppt wird. Ein Stopp-Befehl stoppt sein
+  /// Gelenk.
   void press(RobotCommand cmd) {
-    if (cmd == RobotCommand.stop) {
-      stop();
+    if (cmd.isStop) {
+      stopJoint(cmd.joint);
       return;
     }
-    if (_active == cmd) return;
-    _active = cmd;
+    if (_active[cmd.joint] == cmd) return;
+    _active[cmd.joint] = cmd;
     notifyListeners();
-    _send(cmd);
+    _send([cmd]);
   }
 
-  /// Richtung loslassen. Mit [only] wird nur gestoppt, wenn genau diese
-  /// Richtung aktiv ist (verhindert Konflikte zwischen Tasten und Kreis).
-  void release({RobotCommand? only}) {
-    if (only != null && _active != only) return;
-    stop();
+  /// Taste losgelassen: stoppt das Gelenk, wenn genau diese Richtung
+  /// noch aktiv ist.
+  void release(RobotCommand cmd) {
+    if (_active[cmd.joint] != cmd) return;
+    stopJoint(cmd.joint);
   }
 
-  void stop() {
-    _active = null;
+  /// Sendet einmal das Stopp-Zeichen des Gelenks.
+  void stopJoint(Joint j) {
+    _active.remove(j);
     notifyListeners();
-    _send(RobotCommand.stop);
+    _send([j.stop]);
+  }
+
+  /// Stoppt alle Gelenke (Leertaste).
+  void stopAll() {
+    _active.clear();
+    notifyListeners();
+    _send(_allStops);
   }
 
   void _startRepeat() {
@@ -440,22 +457,28 @@ class BleController extends ChangeNotifier {
     _repeat = Timer.periodic(
       Duration(milliseconds: _settings.intervalMs),
       (_) {
-        final a = _active;
-        if (a != null) _send(a);
+        if (_active.isNotEmpty) _send(activeCommands);
       },
     );
   }
 
-  Future<void> _send(RobotCommand cmd) async {
-    if (!_hasLink || !isConnected) return;
+  /// Schickt die Zeichen der Befehle in einem Paket (z. B. „ae“, wenn
+  /// Arm 1 und Drehen gleichzeitig laufen). Gleiche Zeichen nur einmal.
+  Future<void> _send(List<RobotCommand> cmds) async {
+    if (!_hasLink || !isConnected || cmds.isEmpty) return;
     if (_writing) {
-      // Nur den neuesten Befehl merken – Stopp geht so nie verloren.
-      _queued = cmd;
+      // Stopps gehen nie verloren; von Bewegungen zählt nur die neueste.
+      if (cmds.first.isStop) {
+        _queuedStops.addAll(cmds);
+      } else {
+        _queuedMove = cmds;
+      }
       return;
     }
     _writing = true;
     try {
-      final bytes = Uint8List.fromList(utf8.encode(_settings.symbolFor(cmd)));
+      final payload = cmds.map(_settings.symbolFor).toSet().join();
+      final bytes = Uint8List.fromList(utf8.encode(payload));
       final c = _char;
       final serial = _serial;
       if (c != null) {
@@ -463,7 +486,7 @@ class BleController extends ChangeNotifier {
       } else if (serial != null) {
         await serial.output.add(bytes);
       }
-      _lastSent = cmd;
+      _lastSent = cmds;
       _sentCount++;
       notifyListeners();
     } catch (e) {
@@ -473,9 +496,14 @@ class BleController extends ChangeNotifier {
       }
     } finally {
       _writing = false;
-      final q = _queued;
-      _queued = null;
-      if (q != null) unawaited(_send(q));
+      // Erst die Stopps, dann nur Bewegungen, die noch aktiv sind.
+      final next = [
+        ..._queuedStops,
+        ...?_queuedMove?.where((c) => _active[c.joint] == c),
+      ];
+      _queuedStops.clear();
+      _queuedMove = null;
+      if (next.isNotEmpty) unawaited(_send(next));
     }
   }
 

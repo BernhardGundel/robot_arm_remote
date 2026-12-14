@@ -7,8 +7,7 @@ import '../ble_controller.dart';
 import '../commands.dart';
 import '../theme.dart';
 import '../widgets/adaptive_sheet.dart';
-import '../widgets/direction_pad.dart';
-import '../widgets/joystick.dart';
+import '../widgets/joint_ring.dart';
 import 'device_sheet.dart';
 import 'settings_sheet.dart';
 
@@ -17,23 +16,30 @@ class ControlScreen extends StatelessWidget {
 
   final BleController controller;
 
+  /// Tastatur (Windows): je Gelenk zwei Tasten, Leertaste stoppt alles.
   static final _keys = {
-    LogicalKeyboardKey.arrowUp: RobotCommand.forward,
-    LogicalKeyboardKey.arrowDown: RobotCommand.backward,
-    LogicalKeyboardKey.arrowLeft: RobotCommand.left,
-    LogicalKeyboardKey.arrowRight: RobotCommand.right,
+    LogicalKeyboardKey.keyQ: RobotCommand.arm1Up,
+    LogicalKeyboardKey.keyA: RobotCommand.arm1Down,
+    LogicalKeyboardKey.keyW: RobotCommand.arm2Up,
+    LogicalKeyboardKey.keyS: RobotCommand.arm2Down,
+    LogicalKeyboardKey.arrowLeft: RobotCommand.rotateLeft,
+    LogicalKeyboardKey.arrowRight: RobotCommand.rotateRight,
+    LogicalKeyboardKey.keyE: RobotCommand.gripClose,
+    LogicalKeyboardKey.keyD: RobotCommand.gripOpen,
   };
 
-  /// Pfeiltasten steuern, Leertaste stoppt.
+  static const keyboardHint =
+      'Tastatur: Q/A Arm 1 · W/S Arm 2 · ←/→ Drehen · E/D Greifen · Leertaste Stopp';
+
   KeyEventResult _onKey(FocusNode _, KeyEvent e) {
     if (e.logicalKey == LogicalKeyboardKey.space) {
-      if (e is KeyDownEvent) controller.stop();
+      if (e is KeyDownEvent) controller.stopAll();
       return KeyEventResult.handled;
     }
     final cmd = _keys[e.logicalKey];
     if (cmd == null) return KeyEventResult.ignored;
     if (e is KeyDownEvent) controller.press(cmd);
-    if (e is KeyUpEvent) controller.release(only: cmd);
+    if (e is KeyUpEvent) controller.release(cmd);
     return KeyEventResult.handled;
   }
 
@@ -67,7 +73,11 @@ class ControlScreen extends StatelessWidget {
                         Expanded(
                           child: _Controls(controller: controller, wide: wide),
                         ),
-                        SizedBox(height: wide ? 24 : 16),
+                        if (wide) ...[
+                          Text(keyboardHint.toUpperCase(), style: sectionLabel),
+                          const SizedBox(height: 16),
+                        ] else
+                          const SizedBox(height: 16),
                         Center(
                           child: ConstrainedBox(
                             constraints: const BoxConstraints(maxWidth: 520),
@@ -247,72 +257,83 @@ class _Controls extends StatelessWidget {
   final BleController controller;
   final bool wide;
 
+  /// Platz unter jedem Ring für Name und Zeichen.
+  static const _labelH = 44.0;
+
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(builder: (context, c) {
-      // Design: Handy 300 px Kreis / 68 px Tasten, Windows 380 px / 82 px.
-      double joy;
-      double btn;
-      if (wide) {
-        joy = min(380.0, min(c.maxHeight - 40, c.maxWidth * 0.42));
-        btn = min(82.0, (c.maxHeight - 40) / 3.3);
-      } else {
-        btn = min(68.0, min(c.maxWidth * 0.175, c.maxHeight * 0.11));
-        final padH = btn * 3.18 + 30;
-        joy = min(300.0, min(c.maxWidth * 0.8, c.maxHeight - padH - 50));
-      }
-      joy = max(joy, 140.0);
-      btn = max(btn, 44.0);
+      // Windows/quer: 4 Ringe nebeneinander, Handy: 2 × 2.
+      final cols = wide ? 4 : 2;
+      final rows = wide ? 1 : 2;
+      const gap = 16.0;
+      var ring = min(
+        (c.maxWidth - gap * (cols + 1)) / cols,
+        (c.maxHeight - gap * (rows - 1)) / rows - _labelH,
+      );
+      ring = ring.clamp(120.0, wide ? 260.0 : 220.0);
 
-      final joystick = _Labeled(
-        label: 'Steuerkreis',
-        child: Joystick(
-          size: joy,
-          onDirection: (d) =>
-              d == null ? controller.release() : controller.press(d),
-        ),
-      );
-      final dpad = _Labeled(
-        label: wide ? 'Richtungstasten · auch Pfeiltasten' : 'Richtungstasten',
-        child: DirectionPad(
-          buttonSize: btn,
-          active: controller.activeCommand,
-          onPress: controller.press,
-          onRelease: (cmd) => controller.release(only: cmd),
-          onStop: controller.stop,
-        ),
-      );
+      Widget cell(Joint j) => _LabeledRing(
+            joint: j,
+            size: ring,
+            controller: controller,
+          );
 
       if (wide) {
         return Row(
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-          children: [joystick, dpad],
+          children: [for (final j in Joint.values) cell(j)],
         );
       }
       return Column(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
-          Expanded(child: Center(child: joystick)),
-          const SizedBox(height: 16),
-          dpad,
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: [cell(Joint.arm1), cell(Joint.arm2)],
+          ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: [cell(Joint.rotate), cell(Joint.grip)],
+          ),
         ],
       );
     });
   }
 }
 
-class _Labeled extends StatelessWidget {
-  const _Labeled({required this.label, required this.child});
-  final String label;
-  final Widget child;
+class _LabeledRing extends StatelessWidget {
+  const _LabeledRing({
+    required this.joint,
+    required this.size,
+    required this.controller,
+  });
+  final Joint joint;
+  final double size;
+  final BleController controller;
 
   @override
   Widget build(BuildContext context) {
+    final s = controller.settings;
+    final symbols = [joint.first, joint.stop, joint.second]
+        .map(s.symbolFor)
+        .join(' · ');
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        child,
-        const SizedBox(height: 10),
-        Text(label.toUpperCase(), style: sectionLabel),
+        JointRing(
+          joint: joint,
+          size: size,
+          active: controller.activeFor(joint),
+          onPress: controller.press,
+          onRelease: controller.release,
+        ),
+        const SizedBox(height: 8),
+        Text(joint.label.toUpperCase(), style: sectionLabel),
+        const SizedBox(height: 2),
+        Text(symbols,
+            style: mono(
+                size: 11, weight: FontWeight.w400, color: AppColors.textDim)),
       ],
     );
   }
@@ -336,11 +357,16 @@ class _StatusBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final active = controller.activeCommand;
-    final shown = active ?? controller.lastSent ?? RobotCommand.stop;
-    final symbol = controller.settings.symbolFor(shown);
+    final active = controller.activeCommands;
+    final shown = active.isNotEmpty
+        ? active
+        : controller.lastSent.isNotEmpty
+            ? controller.lastSent
+            : [RobotCommand.arm1Stop];
+    final symbol =
+        shown.map(controller.settings.symbolFor).toSet().join();
     final connected = controller.isConnected;
-    final lit = active != null && connected;
+    final lit = active.isNotEmpty && connected;
 
     return Container(
       padding: const EdgeInsets.all(12),
@@ -355,16 +381,20 @@ class _StatusBar extends StatelessWidget {
             duration: const Duration(milliseconds: 150),
             width: 48,
             height: 48,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: lit ? AppColors.accent : AppColors.surfaceHigh,
               borderRadius: BorderRadius.circular(12),
             ),
-            child: Text(
-              symbol,
-              style: mono(
-                size: 22,
-                color: lit ? AppColors.bg : AppColors.text,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                symbol,
+                style: mono(
+                  size: 22,
+                  color: lit ? AppColors.bg : AppColors.text,
+                ),
               ),
             ),
           ),
@@ -375,8 +405,12 @@ class _StatusBar extends StatelessWidget {
               children: [
                 Text(
                   connected
-                      ? (active != null ? 'Sende: ${active.label}' : 'Bereit')
+                      ? (active.isNotEmpty
+                          ? 'Sende: ${active.map((c) => c.label).join(' + ')}'
+                          : 'Bereit')
                       : 'Nicht verbunden',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                       fontSize: 15, fontWeight: FontWeight.w600),
                 ),

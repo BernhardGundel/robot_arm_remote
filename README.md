@@ -1,21 +1,22 @@
 # Roboterarm-Fernbedienung (Flutter · Android & Windows)
 
 Steuert einen Roboterarm per **Bluetooth Low Energy** oder **klassischem
-Bluetooth** (Serial Port Profile). Solange eine Richtung
-gedrückt bzw. der Steuerkreis ausgelenkt ist, wird das passende Zeichen
-kontinuierlich gesendet (Standard: alle 100 ms). Beim Loslassen wird einmal
-**Stopp** gesendet.
+Bluetooth** (Serial Port Profile). Für jedes Gelenk gibt es einen Steuerring:
+Solange eine Taste gedrückt ist, wird ihr Zeichen kontinuierlich gesendet
+(Standard: alle 100 ms). Beim Loslassen – oder beim Tippen auf die Mitte des
+Rings – wird einmal das **Stopp**-Zeichen des Rings gesendet. Mehrere Ringe
+lassen sich gleichzeitig bedienen; die Zeichen kommen dann zusammen an
+(z. B. `ae` für Arm 1 hoch + Drehen links).
 
-| Befehl    | Zeichen |
-|-----------|---------|
-| Vorwärts  | `v`     |
-| Rückwärts | `r`     |
-| Links     | `l`     |
-| Rechts    | `e`     |
-| Stopp     | `s`     |
+| Ring    | Taste 1       | Mitte     | Taste 2         |
+|---------|---------------|-----------|-----------------|
+| Arm 1   | hoch `a`      | Stopp `x` | runter `b`      |
+| Arm 2   | hoch `c`      | Stopp `x` | runter `d`      |
+| Drehen  | links `e`     | Stopp `x` | rechts `f`      |
+| Greifen | zu `g`        | Stopp `x` | auf `h`         |
 
-Unter Windows (oder am Handy mit Tastatur): **Pfeiltasten** steuern,
-**Leertaste** stoppt.
+Unter Windows (oder am Handy mit Tastatur): **Q/A** Arm 1, **W/S** Arm 2,
+**←/→** Drehen, **E/D** Greifen, **Leertaste** stoppt alles.
 
 Die Zeichen und das Sende-Intervall lassen sich in der App unter
 **Einstellungen** (Regler-Symbol oben rechts) ändern; die Standardwerte stehen
@@ -121,15 +122,24 @@ void setup() { bt.begin(9600); }
 void loop() {
   if (bt.available()) {
     switch (bt.read()) {
-      case 'v': /* vorwärts  */ break;
-      case 'r': /* rückwärts */ break;
-      case 'l': /* links     */ break;
-      case 'e': /* rechts    */ break;
-      case 's': /* stopp     */ break;
+      case 'a': /* Arm 1 hoch    */ break;
+      case 'b': /* Arm 1 runter  */ break;
+      case 'c': /* Arm 2 hoch    */ break;
+      case 'd': /* Arm 2 runter  */ break;
+      case 'e': /* Drehen links  */ break;
+      case 'f': /* Drehen rechts */ break;
+      case 'g': /* Greifer zu    */ break;
+      case 'h': /* Greifer auf   */ break;
+      case 'x': /* Stopp         */ break;
     }
   }
 }
 ```
+Haben alle Ringe dasselbe Stopp-Zeichen (`x`), weiß die Platine nicht, welcher
+Ring losgelassen wurde – sie sollte dann alles anhalten, was in den letzten
+~300 ms kein Zeichen bekommen hat. Wer einzelne Gelenke gezielt stoppen will,
+gibt jedem Ring in den Einstellungen ein eigenes Stopp-Zeichen (z. B. `w`,
+`y`, `z`, `x`).
 Tipp: Wenn länger als ~300 ms kein Zeichen ankommt, sollte die Platine selbst
 anhalten – so bleibt der Arm auch bei Verbindungsabbruch stehen.
 
@@ -142,8 +152,8 @@ lib/
   settings.dart               Einstellungen (gespeichert)
   ble_controller.dart         Bluetooth, Verbinden, kontinuierliches Senden
   theme.dart                  Farben & Schriften aus dem Design
-  widgets/joystick.dart       Steuerkreis
-  widgets/direction_pad.dart  Richtungstasten + Stopp
+  widgets/joint_ring.dart     Steuerring je Gelenk
+  widgets/hold_button.dart    Taste, die beim Halten sendet
   widgets/adaptive_sheet.dart Bottom-Sheet (Handy) bzw. Dialog (Windows)
   screens/                    Hauptbildschirm, Geräteauswahl, Einstellungen
 ```

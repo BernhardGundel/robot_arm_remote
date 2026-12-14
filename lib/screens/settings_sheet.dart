@@ -69,8 +69,8 @@ class _SettingsSheetState extends State<_SettingsSheet> {
             const Text('Welches Zeichen wird pro Befehl gesendet?',
                 style: TextStyle(fontSize: 14, color: AppColors.textDim)),
             const SizedBox(height: 18),
-            for (final c in RobotCommand.values) ...[
-              _SymbolRow(command: c, controller: _fields[c]!),
+            for (final j in Joint.values) ...[
+              _JointRow(joint: j, fields: _fields),
               const SizedBox(height: 8),
             ],
             const SizedBox(height: 10),
@@ -129,10 +129,11 @@ class _SettingsSheetState extends State<_SettingsSheet> {
   }
 }
 
-class _SymbolRow extends StatelessWidget {
-  const _SymbolRow({required this.command, required this.controller});
-  final RobotCommand command;
-  final TextEditingController controller;
+/// Ein Gelenk: Name und die drei Zeichen (Richtung 1, Stopp, Richtung 2).
+class _JointRow extends StatelessWidget {
+  const _JointRow({required this.joint, required this.fields});
+  final Joint joint;
+  final Map<RobotCommand, TextEditingController> fields;
 
   @override
   Widget build(BuildContext context) {
@@ -145,20 +146,47 @@ class _SymbolRow extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(command.icon, size: 24, color: AppColors.textDim),
-          const SizedBox(width: 12),
           Expanded(
-            child: Text(command.label, style: const TextStyle(fontSize: 15)),
+            child: Text(joint.label, style: const TextStyle(fontSize: 15)),
           ),
+          for (final c in [joint.first, joint.stop, joint.second]) ...[
+            const SizedBox(width: 8),
+            _SymbolField(command: c, controller: fields[c]!),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _SymbolField extends StatelessWidget {
+  const _SymbolField({required this.command, required this.controller});
+  final RobotCommand command;
+  final TextEditingController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: command.label,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          RotatedBox(
+            quarterTurns: command.iconQuarterTurns,
+            child: Icon(command.icon,
+                size: 18,
+                color: command.isStop ? AppColors.danger : AppColors.textDim),
+          ),
+          const SizedBox(width: 2),
           SizedBox(
-            width: 56,
+            width: 44,
             height: 40,
             child: TextField(
               controller: controller,
               maxLength: 4,
               textAlign: TextAlign.center,
               textAlignVertical: TextAlignVertical.center,
-              style: mono(size: 18),
+              style: mono(size: 16),
               decoration: InputDecoration(
                 counterText: '',
                 isDense: true,

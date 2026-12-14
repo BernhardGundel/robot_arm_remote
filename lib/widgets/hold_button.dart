@@ -1,77 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../commands.dart';
 import '../theme.dart';
 
-/// 3×3-Tastenkreuz wie im Design: vier Richtungen, runde Stopp-Taste
-/// in der Mitte. Eine Richtung bleibt aktiv, solange sie gedrückt wird.
-class DirectionPad extends StatelessWidget {
-  const DirectionPad({
-    super.key,
-    required this.buttonSize,
-    required this.active,
-    required this.onPress,
-    required this.onRelease,
-    required this.onStop,
-  });
-
-  /// Kantenlänge einer Taste (Design: 68 px am Handy, 82 px unter Windows).
-  final double buttonSize;
-  final RobotCommand? active;
-  final ValueChanged<RobotCommand> onPress;
-  final ValueChanged<RobotCommand> onRelease;
-  final VoidCallback onStop;
-
-  /// Gesamtbreite für eine gegebene Tastengröße.
-  static double widthFor(double buttonSize) => buttonSize * 3 + buttonSize * 0.09 * 2;
-
-  @override
-  Widget build(BuildContext context) {
-    final b = buttonSize;
-    final gap = b * 0.09;
-    final empty = SizedBox.square(dimension: b);
-
-    Widget dir(RobotCommand c) => HoldButton(
-          size: b,
-          icon: c.icon,
-          tooltip: c.label,
-          highlighted: active == c,
-          onPress: () => onPress(c),
-          onRelease: () => onRelease(c),
-        );
-
-    Widget row(Widget a, Widget m, Widget z) => Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [a, SizedBox(width: gap), m, SizedBox(width: gap), z],
-        );
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        row(empty, dir(RobotCommand.forward), empty),
-        SizedBox(height: gap),
-        row(
-          dir(RobotCommand.left),
-          HoldButton(
-            size: b,
-            icon: Icons.stop_rounded,
-            iconScale: 0.46,
-            tooltip: 'Stopp',
-            color: AppColors.danger,
-            round: true,
-            onPress: onStop,
-            onRelease: () {},
-          ),
-          dir(RobotCommand.right),
-        ),
-        SizedBox(height: gap),
-        row(empty, dir(RobotCommand.backward), empty),
-      ],
-    );
-  }
-}
-
+/// Taste, die meldet, solange sie gedrückt ist (auch mehrere gleichzeitig
+/// per Multi-Touch).
 class HoldButton extends StatefulWidget {
   const HoldButton({
     super.key,
@@ -84,6 +17,7 @@ class HoldButton extends StatefulWidget {
     this.color = AppColors.accent,
     this.round = false,
     this.iconScale = 0.5,
+    this.iconQuarterTurns = 0,
   });
 
   final double size;
@@ -95,6 +29,7 @@ class HoldButton extends StatefulWidget {
   final Color color;
   final bool round;
   final double iconScale;
+  final int iconQuarterTurns;
 
   @override
   State<HoldButton> createState() => _HoldButtonState();
@@ -167,7 +102,11 @@ class _HoldButtonState extends State<HoldButton> {
                     ]
                   : const [],
             ),
-            child: Icon(widget.icon, size: s * widget.iconScale, color: iconColor),
+            child: RotatedBox(
+              quarterTurns: widget.iconQuarterTurns,
+              child: Icon(widget.icon,
+                  size: s * widget.iconScale, color: iconColor),
+            ),
           ),
         ),
       ),
