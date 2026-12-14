@@ -1,0 +1,21 @@
+name: robot_arm_remote
+description: Bluetooth-Fernbedienung für einen Roboterarm (Android & Windows).
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # BLE für Android und Windows (WinRT). BSD-3-Lizenz.
+  universal_ble: ^3.2.0
+  # Speichert die Symbol-Einstellungen (Android & Windows).
+  shared_preferences: ^2.3.0
+  # Schriften aus dem Design: Inter + JetBrains Mono.
+  google_fonts: ^6.2.1
+  flutter_classic_bluetooth: ^1.7.1
+
+flutter:
+  uses-material-design: true
