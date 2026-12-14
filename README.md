@@ -1,5 +1,11 @@
 # Roboterarm-Fernbedienung (Flutter · Android & Windows)
 
+<p align="center">
+  <img src="docs/screenshot-windows.png" alt="Windows-Ansicht mit vier Steuerringen nebeneinander" width="640">
+  &nbsp;
+  <img src="docs/screenshot-handy.png" alt="Handy-Ansicht mit vier Steuerringen im 2×2-Raster" width="174">
+</p>
+
 Steuert einen Roboterarm per **Bluetooth Low Energy** oder **klassischem
 Bluetooth** (Serial Port Profile). Für jedes Gelenk gibt es einen Steuerring:
 Solange eine Taste gedrückt ist, wird ihr Zeichen kontinuierlich gesendet
@@ -157,3 +163,7 @@ lib/
   widgets/adaptive_sheet.dart Bottom-Sheet (Handy) bzw. Dialog (Windows)
   screens/                    Hauptbildschirm, Geräteauswahl, Einstellungen
 ```
+
+## Lizenz
+
+[MIT](LICENSE)
