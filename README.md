@@ -21,17 +21,36 @@ Die Zeichen und das Sende-Intervall lassen sich in der App unter
 **Einstellungen** (Regler-Symbol oben rechts) ändern; die Standardwerte stehen
 in `lib/commands.dart`.
 
-## Einrichten
+## Download
+
+Fertige Builds gibt es unter **Releases**:
+
+- `Roboterarm-<Version>.apk` – auf dem Handy öffnen und installieren
+  („Installation aus unbekannten Quellen“ erlauben).
+- `Roboterarm-<Version>-Windows.zip` – entpacken, `robot_arm_remote.exe` starten.
+
+## Neue Version veröffentlichen
+
+Ein Tag mit `v` davor startet den automatischen Build (GitHub Actions,
+`.github/workflows/release.yml`). Nach ca. 10 Minuten hängen APK und
+Windows-ZIP am neuen Release:
 
 ```bash
-cd robot_arm_remote
-flutter create --platforms=android,windows --org de.example .   # ergänzt fehlende Plattform-Dateien
-flutter pub get
+git tag v1.1.0
+git push origin v1.1.0
 ```
 
-`flutter create` überschreibt keine vorhandenen Dateien – `lib/` und das
-mitgelieferte `AndroidManifest.xml` (mit den Bluetooth-Berechtigungen) bleiben
-erhalten.
+Die APK wird mit dem eigenen Schlüssel aus den Repository-Secrets
+(`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`,
+`ANDROID_KEY_PASSWORD`) signiert, damit Updates sich über die installierte
+Version installieren lassen. Lokal liest der Build `android/key.properties`
+(nicht im Repository); fehlt sie, wird mit dem Debug-Schlüssel signiert.
+
+## Selbst bauen
+
+```bash
+flutter pub get
+```
 
 ### Android
 ```bash
